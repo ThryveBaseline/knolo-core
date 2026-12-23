@@ -371,3 +371,53 @@ test('evidenceSpanTextV1 rejects invalid UTF-8 bytes and mid-character UTF-8 sli
     /valid UTF-8/i
   );
 });
+
+test('integer authority metadata is compared without lossy number conversion', () => {
+  const knowledge = {
+    version: 1,
+    default: 'deny',
+    rules: [{ effect: 'allow', action: 'read', principal: 'support-agent' }],
+  };
+  for (const [meta, minAuthority, expected] of [
+    [{ authority: 3 }, 2, 'supported'],
+    [{ authority: 2 }, 2, 'supported'],
+    [{ authority: 1 }, 2, 'unknown'],
+    [{ authority: 3 }, 3.5, 'unknown'],
+    [{ authority: 4 }, 3.5, 'supported'],
+    [{ authority: 9007199254740995n }, 9007199254740996, 'unknown'],
+    [{ authority: 9007199254740997n }, 9007199254740996, 'supported'],
+    [{}, 0, 'unknown'],
+    [{ authority: '3' }, 0, 'unknown'],
+    [{ authority: true }, 0, 'unknown'],
+  ]) {
+    const image = createKnowledgeImageV5({
+      policy: knowledge,
+      objects: [
+        {
+          kind: 'chunk',
+          bytes: encoder.encode('Refunds are available within 30 days.'),
+          meta,
+        },
+      ],
+    });
+    const result = evaluateEvidenceGateV1({
+      image,
+      policy: {
+        knowledge,
+        minAuthority,
+        onConflict: 'contested',
+        requireEvidenceFor: ['fact'],
+      },
+      principal: 'support-agent',
+      claims: [
+        {
+          id: 'refund-window',
+          text: 'Refunds are available within 30 days.',
+          modality: 'fact',
+          evidence: [ref(image, 0, 'supports')],
+        },
+      ],
+    });
+    assert.equal(result.claims[0].decision, expected);
+  }
+});
