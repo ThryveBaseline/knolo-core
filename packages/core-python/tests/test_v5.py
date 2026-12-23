@@ -385,3 +385,31 @@ def test_v5_cbor_nesting_is_capped_at_32_like_core_and_rust(image_bytes: bytes):
     deep = b"\x81" * 100_000 + b"\xf6"
     with pytest.raises(InvalidKnowledgeImageError, match="nesting"):
         mount_knowledge_image_v5(_image_with_object_payload(image_bytes, deep, "sha256-" + "0" * 64))
+
+
+def test_v5_eql_distinguishes_missing_meta_from_null(image_bytes: bytes):
+    metas = [
+        {"name": "a", "priority": 2},
+        {"name": "b", "priority": 1},
+        {"name": "c"},
+        {"name": "d", "owner": None},
+    ]
+    image = replace(
+        mount_knowledge_image_v5(image_bytes),
+        objects=tuple(
+            KnowledgeObjectV5(f"sha256-{index:064x}", "task", meta["name"].encode("utf-8"), meta)
+            for index, meta in enumerate(metas, start=1)
+        ),
+    )
+    names = {obj.id: obj.meta["name"] for obj in image.objects}
+
+    def run(expression: str) -> list[str]:
+        return [names[hit.object_id] for hit in query_knowledge_image_v5(image, expression).hits]
+
+    assert run("FROM task ORDER BY meta.priority ASC") == ["b", "a", "c", "d"]
+    assert run("FROM task ORDER BY meta.priority DESC") == ["a", "b", "c", "d"]
+    assert run("FROM task WHERE meta.missing = null") == []
+    assert run("FROM task WHERE meta.owner = null") == ["d"]
+    assert run("FROM task JOIN task ON meta.missing = meta.missing") == []
+    assert run("FROM task JOIN task ON meta.owner = meta.owner") == ["d"]
+    assert run("FROM task WHERE meta.priority = 2") == ["a"]

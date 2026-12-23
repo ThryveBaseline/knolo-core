@@ -323,6 +323,9 @@ def _parse_literal(token: tuple[str, str]) -> Any:
     raise ValueError(f"Invalid V5 EQL literal: {value}")
 
 
+_absent = object()
+
+
 def _matches_filter(obj: KnowledgeObjectV5, item: dict[str, Any]) -> bool:
     actual = _query_field(obj, item["field"])
     expected = item["value"]
@@ -371,7 +374,7 @@ def _query_field(obj: KnowledgeObjectV5, field: str) -> Any:
         return obj.id
     if field == "kind":
         return obj.kind
-    return obj.meta.get(field[5:])
+    return obj.meta.get(field[5:], _absent)
 
 
 def _compare_scalars(left: Any, right: Any) -> int:
