@@ -170,6 +170,7 @@ operational guides for Knolo.
   The server does not listen on a port. `@knolo/mcp@0.2.6` is the published
   command. A missing config fails closed.
 - [Windsurf](integrations/windsurf.md) — a local stdio server for Windsurf.
+- [Kimi Code](integrations/kimi-code.md) — a local stdio server for Kimi Code.
   The server does not listen on a port. `@knolo/mcp@0.2.6` is the published
   command. A missing config fails closed.
 - [Kilo Code](integrations/kilo-code.md) — a local stdio server for Kilo Code.
