@@ -330,6 +330,8 @@ def _matches_filter(obj: KnowledgeObjectV5, item: dict[str, Any]) -> bool:
         return False
     if isinstance(actual, str) and isinstance(expected, str):
         return _normalize_query_text(actual) == expected
+    if type(actual) is not type(expected):
+        return False
     return actual == expected
 
 
@@ -396,6 +398,8 @@ def _is_scalar(value: Any) -> bool:
 def _same_scalar(left: Any, right: Any) -> bool:
     if isinstance(left, str) and isinstance(right, str):
         return _normalize_query_text(left) == _normalize_query_text(right)
+    if type(left) is not type(right):
+        return False
     return left == right
 
 

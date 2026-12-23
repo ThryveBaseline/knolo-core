@@ -385,3 +385,62 @@ def test_v5_cbor_nesting_is_capped_at_32_like_core_and_rust(image_bytes: bytes):
     deep = b"\x81" * 100_000 + b"\xf6"
     with pytest.raises(InvalidKnowledgeImageError, match="nesting"):
         mount_knowledge_image_v5(_image_with_object_payload(image_bytes, deep, "sha256-" + "0" * 64))
+
+
+def test_v5_eql_bool_and_int_are_distinct(image_bytes: bytes):
+    metas = [
+        {"name": "a", "published": True, "count": 2},
+        {"name": "b", "published": False, "count": 1},
+        {"name": "c", "published": False, "count": 0},
+    ]
+    image = replace(
+        mount_knowledge_image_v5(image_bytes),
+        objects=tuple(
+            KnowledgeObjectV5(f"sha256-{index:064x}", "note", meta["name"].encode("utf-8"), meta)
+            for index, meta in enumerate(metas, start=1)
+        ),
+    )
+    names = {obj.id: obj.meta["name"] for obj in image.objects}
+
+    def run(expression: str) -> list[str]:
+        return [names[hit.object_id] for hit in query_knowledge_image_v5(image, expression).hits]
+
+    assert run("FROM note WHERE meta.published = 1") == []
+    assert run("FROM note WHERE meta.published = 0") == []
+    assert run("FROM note WHERE meta.count = true") == []
+    assert run("FROM note WHERE meta.count = false") == []
+    assert run("FROM note JOIN note ON meta.published = meta.count") == []
+    assert run("FROM note WHERE meta.published = true") == ["a"]
+    assert run("FROM note WHERE meta.published = false") == ["b", "c"]
+    assert run("FROM note WHERE meta.count = 1") == ["b"]
+    assert run("FROM note WHERE meta.count = 0") == ["c"]
+
+
+def test_v5_bool_int_strict_edge_cases(image_bytes: bytes):
+    image = replace(
+        mount_knowledge_image_v5(image_bytes),
+        objects=tuple(
+            KnowledgeObjectV5(f"sha256-{index:064x}", "note", meta["name"].encode("utf-8"), meta)
+            for index, meta in enumerate(
+                [
+                    {"name": "Alpha", "flag": True, "score": 1},
+                    {"name": "Bravo", "flag": False, "score": 0},
+                ],
+                start=1,
+            )
+        ),
+    )
+    names = {obj.id: obj.meta["name"] for obj in image.objects}
+
+    def run(expression: str) -> list[str]:
+        return [names[hit.object_id] for hit in query_knowledge_image_v5(image, expression).hits]
+
+    assert run("FROM note WHERE meta.flag = true") == ["Alpha"]
+    assert run("FROM note WHERE meta.flag = false") == ["Bravo"]
+    assert run("FROM note WHERE meta.score = 1") == ["Alpha"]
+    assert run("FROM note WHERE meta.score = 0") == ["Bravo"]
+    assert run("FROM note WHERE meta.flag = 1") == []
+    assert run("FROM note WHERE meta.flag = 0") == []
+    assert run("FROM note WHERE meta.score = true") == []
+    assert run("FROM note WHERE meta.score = false") == []
+    assert run("FROM note JOIN note ON meta.flag = meta.score") == []
